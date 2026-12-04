@@ -1,16 +1,16 @@
-import math
-from datetime import date, time, datetime
-from pathlib import Path
 
-import joblib
-import numpy as np
-import pandas as pd
 import streamlit as st
+import pandas as pd
+import numpy as np
+import joblib
+
+from pathlib import Path
+from datetime import date, time, datetime
 
 
-# =====================================================
-# 1. KONFIGURASI
-# =====================================================
+# =========================================================
+# 1. KONFIGURASI APLIKASI
+# =========================================================
 
 st.set_page_config(
     page_title="Delivery.AI | Food Delivery Classification",
@@ -19,7 +19,9 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-MODEL_PATH = Path(__file__).parent / "best_food_delivery_pipeline.joblib"
+BASE_DIR = Path(__file__).parent
+
+MODEL_PATH = BASE_DIR / "best_food_delivery_pipeline.joblib"
 
 FEATURES = [
     "market_id",
@@ -41,30 +43,51 @@ FEATURES = [
 ]
 
 CLASS_INFO = {
-    "Cepat": "Pesanan termasuk kelompok durasi relatif lebih singkat berdasarkan data pelatihan.",
-    "Sedang": "Pesanan termasuk kelompok durasi menengah berdasarkan data pelatihan.",
-    "Lambat": "Pesanan termasuk kelompok durasi relatif lebih panjang berdasarkan data pelatihan."
+    "Cepat": {
+        "icon": "🚀",
+        "description": (
+            "Pesanan termasuk kelompok durasi relatif "
+            "lebih singkat berdasarkan data pelatihan."
+        )
+    },
+    "Sedang": {
+        "icon": "⏱️",
+        "description": (
+            "Pesanan termasuk kelompok durasi menengah "
+            "berdasarkan data pelatihan."
+        )
+    },
+    "Lambat": {
+        "icon": "🐢",
+        "description": (
+            "Pesanan termasuk kelompok durasi relatif "
+            "lebih panjang berdasarkan data pelatihan."
+        )
+    }
 }
 
 
-# =====================================================
+# =========================================================
 # 2. DESAIN APLIKASI
-# =====================================================
+# =========================================================
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+@import url(
+'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'
+);
 
 html, body, [class*="css"] {
     font-family: 'Inter', sans-serif;
 }
 
 .stApp {
-    background: #F3F6FB;
+    background-color: #F3F6FB;
 }
 
 [data-testid="stSidebar"] {
-    background: #14243A;
+    background-color: #14243A;
 }
 
 [data-testid="stSidebar"] * {
@@ -87,13 +110,14 @@ html, body, [class*="css"] {
 
 .hero h1 {
     color: white;
-    font-size: 31px;
+    font-size: 32px;
     font-weight: 800;
 }
 
 .hero p {
     color: #E1EAF4;
     line-height: 1.7;
+    font-size: 15px;
 }
 
 .hero small {
@@ -102,26 +126,11 @@ html, body, [class*="css"] {
     letter-spacing: 2px;
 }
 
-.result-box {
-    background: white;
-    border: 1px solid #DCE5EF;
-    border-radius: 18px;
-    padding: 28px;
-    margin-top: 20px;
-}
-
-.footer {
-    text-align: center;
-    color: #94A3B8;
-    font-size: 11px;
-    padding: 30px;
-}
-
 div[data-testid="stMetric"] {
     background: white;
     border: 1px solid #E2E8F0;
     border-radius: 14px;
-    padding: 15px;
+    padding: 18px;
 }
 
 div[data-testid="stForm"] {
@@ -137,21 +146,70 @@ div[data-testid="stForm"] {
     font-weight: 700;
     min-height: 43px;
 }
+
+.result-card {
+    background: white;
+    border: 1px solid #DCE5EF;
+    border-radius: 18px;
+    padding: 30px;
+    text-align: center;
+    margin: 15px 0;
+}
+
+.result-label {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #64748B;
+}
+
+.result-name {
+    font-size: 38px;
+    font-weight: 800;
+    margin: 12px 0;
+    color: #14243A;
+}
+
+.result-description {
+    color: #475569;
+    font-size: 15px;
+    line-height: 1.7;
+}
+
+.footer {
+    text-align: center;
+    color: #94A3B8;
+    font-size: 11px;
+    padding: 30px;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
 
-# =====================================================
-# 3. MEMUAT MODEL
-# =====================================================
+# =========================================================
+# 3. MEMUAT MODEL MACHINE LEARNING
+# =========================================================
 
 @st.cache_resource
-def load_model(path):
+def load_model(model_path):
 
-    pipeline = joblib.load(path)
+    pipeline = joblib.load(model_path)
 
     if not hasattr(pipeline, "named_steps"):
-        raise ValueError("Model bukan pipeline scikit-learn.")
+        raise ValueError(
+            "File model bukan pipeline scikit-learn."
+        )
+
+    if "preprocessor" not in pipeline.named_steps:
+    raise ValueError(
+        "Komponen preprocessor tidak ditemukan."
+    )
+
+if not hasattr(pipeline, "predict"):
+    raise ValueError(
+        "Pipeline tidak memiliki fungsi predict."
+    )
 
     preprocessor = pipeline.named_steps["preprocessor"]
 
@@ -172,16 +230,25 @@ def load_model(path):
     categorical_pipeline = transformers["cat"]
 
     numeric_imputer = numeric_pipeline.named_steps["imputer"]
-    categorical_imputer = categorical_pipeline.named_steps["imputer"]
+
+    categorical_imputer = (
+        categorical_pipeline.named_steps["imputer"]
+    )
 
     encoder = categorical_pipeline.named_steps["onehot"]
 
     numeric_defaults = dict(
-        zip(numeric_columns, numeric_imputer.statistics_)
+        zip(
+            numeric_columns,
+            numeric_imputer.statistics_
+        )
     )
 
     categorical_defaults = dict(
-        zip(categorical_columns, categorical_imputer.statistics_)
+        zip(
+            categorical_columns,
+            categorical_imputer.statistics_
+        )
     )
 
     category_options = {
@@ -239,7 +306,7 @@ if not MODEL_PATH.exists():
     st.error(
         "Model tidak ditemukan. Pastikan file "
         "best_food_delivery_pipeline.joblib "
-        "berada di repository GitHub."
+        "sudah berada di repository GitHub."
     )
 
     st.stop()
@@ -247,9 +314,12 @@ if not MODEL_PATH.exists():
 
 try:
 
-    model, numeric_defaults, categorical_defaults, category_options = (
-        load_model(str(MODEL_PATH))
-    )
+    (
+        model,
+        numeric_defaults,
+        categorical_defaults,
+        category_options
+    ) = load_model(str(MODEL_PATH))
 
     market_options = clean_options(
         category_options["market_id"]
@@ -264,7 +334,9 @@ try:
     )
 
     if not market_options or not store_options or not protocol_options:
-        raise ValueError("Pilihan kategori model tidak ditemukan.")
+        raise ValueError(
+            "Pilihan kategori model tidak ditemukan."
+        )
 
 except Exception as error:
 
@@ -275,12 +347,15 @@ except Exception as error:
     st.stop()
 
 
-# =====================================================
+# =========================================================
 # 4. SESSION STATE
-# =====================================================
+# =========================================================
 
 if "page" not in st.session_state:
     st.session_state.page = "Dashboard"
+
+if "navigate_to" not in st.session_state:
+    st.session_state.navigate_to = None
 
 if "history" not in st.session_state:
     st.session_state.history = []
@@ -288,25 +363,44 @@ if "history" not in st.session_state:
 if "last_prediction" not in st.session_state:
     st.session_state.last_prediction = None
 
-def go_to_prediction():
-    st.session_state.page = "Prediksi"
 
+# =========================================================
+# 5. NAVIGASI SIDEBAR
+# =========================================================
 
-# =====================================================
-# 5. SIDEBAR NAVIGASI
-# =====================================================
+PAGES = [
+    "Dashboard",
+    "Prediksi",
+    "Panduan",
+    "Riwayat",
+    "Tentang Model"
+]
+
+# Mengatur perpindahan halaman sebelum radio dibuat.
+# Cara ini menghindari konflik session_state.
+
+if st.session_state.navigate_to in PAGES:
+
+    st.session_state.page = st.session_state.navigate_to
+
+    st.session_state.navigate_to = None
+
 
 with st.sidebar:
 
     st.markdown("""
     <div style="padding:18px 4px;">
+
         <div style="font-size:40px;">🚚</div>
+
         <div style="font-size:24px;font-weight:800;">
             Delivery.AI
         </div>
+
         <div style="font-size:11px;color:#B9C9DA;">
             Food Delivery Classification
         </div>
+
     </div>
     """, unsafe_allow_html=True)
 
@@ -316,13 +410,7 @@ with st.sidebar:
 
     page = st.radio(
         "Navigasi",
-        [
-            "Dashboard",
-            "Prediksi",
-            "Panduan",
-            "Riwayat",
-            "Tentang Model"
-        ],
+        PAGES,
         key="page",
         label_visibility="collapsed"
     )
@@ -342,23 +430,38 @@ with st.sidebar:
     st.caption("UAS Big Data dan Machine Learning")
 
 
-# =====================================================
-# 6. DASHBOARD
-# =====================================================
+# =========================================================
+# 6. FUNGSI TAMPILAN HERO
+# =========================================================
+
+def show_hero(label, title, description):
+
+    st.markdown(f"""
+    <div class="hero">
+
+        <small>{label}</small>
+
+        <h1>{title}</h1>
+
+        <p>{description}</p>
+
+    </div>
+    """, unsafe_allow_html=True)
+
+
+# =========================================================
+# 7. DASHBOARD
+# =========================================================
 
 if page == "Dashboard":
 
-    st.markdown("""
-    <div class="hero">
-        <small>FOOD DELIVERY ANALYTICS</small>
-        <h1>Welcome to Delivery.AI</h1>
-        <p>
-        Sistem klasifikasi durasi pengantaran makanan
-        menggunakan Machine Learning untuk membantu
-        mengidentifikasi kategori waktu pengantaran.
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
+    show_hero(
+        "FOOD DELIVERY ANALYTICS",
+        "Welcome to Delivery.AI",
+        "Sistem klasifikasi durasi pengantaran makanan "
+        "menggunakan Machine Learning untuk membantu "
+        "mengidentifikasi kategori waktu pengantaran."
+    )
 
     st.markdown("## Ringkasan Sistem")
 
@@ -366,87 +469,127 @@ if page == "Dashboard":
         "Informasi mengenai dataset dan model klasifikasi."
     )
 
-    c1, c2, c3 = st.columns(3)
+    col1, col2, col3 = st.columns(3)
 
-    c1.metric(
+    col1.metric(
         "Jumlah Data",
         "197.428",
         "Baris dataset"
     )
 
-    c2.metric(
+    col2.metric(
         "Jumlah Fitur",
         "16",
         "Fitur model"
     )
 
-    c3.metric(
-        "Kategori",
+    col3.metric(
+        "Jumlah Kategori",
         "3",
         "Cepat, Sedang, Lambat"
     )
 
+    st.markdown("## Performa Model")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Algoritma Terbaik",
+        "SVC",
+        "Support Vector Classifier"
+    )
+
+    col2.metric(
+        "CV Macro F1",
+        "49,31%",
+        "Cross Validation"
+    )
+
+    col3.metric(
+        "Test Accuracy",
+        "48,65%",
+        "Data pengujian"
+    )
+
     st.markdown("## Fitur Aplikasi")
 
-    a, b, c = st.columns(3)
+    col1, col2, col3 = st.columns(3)
 
-    a.info(
-        "**Input Pesanan**\n\n"
-        "Masukkan informasi pesanan dan kondisi operasional."
-    )
+    with col1:
+        st.info(
+            "**Input Pesanan**\n\n"
+            "Masukkan karakteristik pesanan makanan."
+        )
 
-    b.info(
-        "**Klasifikasi Model**\n\n"
-        "Data diproses menggunakan pipeline SVC."
-    )
+    with col2:
+        st.info(
+            "**Klasifikasi Model**\n\n"
+            "Data diproses menggunakan pipeline SVC."
+        )
 
-    c.info(
-        "**Hasil Prediksi**\n\n"
-        "Lihat kategori durasi pengantaran makanan."
-    )
+    with col3:
+        st.info(
+            "**Hasil Prediksi**\n\n"
+            "Dapatkan kategori Cepat, Sedang, atau Lambat."
+        )
 
     st.warning(
-        "Hasil klasifikasi merupakan prediksi berdasarkan pola "
-        "data pelatihan, bukan jaminan waktu pengantaran."
+        "Hasil klasifikasi merupakan prediksi berdasarkan "
+        "pola data pelatihan, bukan jaminan waktu pengantaran."
     )
 
-    st.button(
-    "Mulai Prediksi →",
-    type="primary",
-    use_container_width=True,
-    on_click=go_to_prediction
-)
+    st.markdown("### Siap melakukan klasifikasi?")
+
+    st.write(
+        "Pilih menu Prediksi untuk memasukkan informasi pesanan "
+        "dan melihat hasil klasifikasi."
+    )
+
+    if st.button(
+        "🚀 Mulai Prediksi",
+        type="primary",
+        use_container_width=True
+    ):
+
+        st.session_state.navigate_to = "Prediksi"
+
+        st.rerun()
 
 
-# =====================================================
-# 7. HALAMAN PREDIKSI
-# =====================================================
+# =========================================================
+# 8. HALAMAN PREDIKSI
+# =========================================================
 
 elif page == "Prediksi":
 
-    st.markdown("""
-    <div class="hero">
-        <small>PREDICTION CENTER</small>
-        <h1>Delivery Duration Prediction</h1>
-        <p>
-        Masukkan informasi pesanan untuk mendapatkan
-        hasil klasifikasi durasi pengantaran makanan.
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
+    show_hero(
+        "PREDICTION CENTER",
+        "Prediksi Durasi Pengantaran",
+        "Masukkan informasi pesanan untuk mendapatkan "
+        "hasil klasifikasi durasi pengantaran makanan."
+    )
 
     st.info(
-        "Gunakan data dari catatan operasional atau dataset. "
-        "Jangan mengisi variabel operasional berdasarkan tebakan."
+        "Isi data berdasarkan informasi pesanan dan kondisi "
+        "operasional. Gunakan data yang tersedia, bukan perkiraan."
     )
 
     market_default = categorical_defaults["market_id"]
     store_default = categorical_defaults["store_primary_category"]
     protocol_default = categorical_defaults["order_protocol"]
 
-    market_default = market_default if market_default in market_options else market_options[0]
-    store_default = store_default if store_default in store_options else store_options[0]
-    protocol_default = protocol_default if protocol_default in protocol_options else protocol_options[0]
+    if market_default not in market_options:
+        market_default = market_options[0]
+
+    if store_default not in store_options:
+        store_default = store_options[0]
+
+    if protocol_default not in protocol_options:
+        protocol_default = protocol_options[0]
+
+    # -----------------------------------------------------
+    # FORM INPUT
+    # -----------------------------------------------------
 
     with st.form("prediction_form"):
 
@@ -460,7 +603,6 @@ elif page == "Prediksi":
                 "Market ID",
                 market_options,
                 index=market_options.index(market_default),
-                format_func=lambda x: f"Market {x}",
                 help="Kode pasar sesuai dataset."
             )
 
@@ -470,7 +612,9 @@ elif page == "Prediksi":
                 "Kategori Toko/Restoran",
                 store_options,
                 index=store_options.index(store_default),
-                format_func=lambda x: str(x).replace("_", " ").title(),
+                format_func=lambda x: str(x).replace(
+                    "_", " "
+                ).title(),
                 help="Kategori utama restoran."
             )
 
@@ -481,7 +625,7 @@ elif page == "Prediksi":
                 protocol_options,
                 index=protocol_options.index(protocol_default),
                 format_func=lambda x: f"Kode {x}",
-                help="Kode metode pemesanan pada dataset."
+                help="Kode metode pemesanan."
             )
 
         col1, col2, col3 = st.columns(3)
@@ -491,9 +635,14 @@ elif page == "Prediksi":
             total_items = st.number_input(
                 "Jumlah Seluruh Item",
                 min_value=1,
-                value=max(1, int(round(get_default(
-                    numeric_defaults, "total_items", 2
-                )))),
+                value=max(
+                    1,
+                    int(round(get_default(
+                        numeric_defaults,
+                        "total_items",
+                        2
+                    )))
+                ),
                 step=1
             )
 
@@ -503,7 +652,9 @@ elif page == "Prediksi":
                 "Subtotal Pesanan",
                 min_value=0.0,
                 value=get_default(
-                    numeric_defaults, "subtotal", 2000
+                    numeric_defaults,
+                    "subtotal",
+                    2000
                 ),
                 step=1.0,
                 help="Nilai mengikuti satuan asli dataset."
@@ -512,9 +663,14 @@ elif page == "Prediksi":
         with col3:
 
             distinct_default = min(
-                max(1, int(round(get_default(
-                    numeric_defaults, "num_distinct_items", 2
-                )))),
+                max(
+                    1,
+                    int(round(get_default(
+                        numeric_defaults,
+                        "num_distinct_items",
+                        2
+                    )))
+                ),
                 int(total_items)
             )
 
@@ -534,7 +690,9 @@ elif page == "Prediksi":
                 "Harga Menu Terendah",
                 min_value=0.0,
                 value=get_default(
-                    numeric_defaults, "min_item_price", 500
+                    numeric_defaults,
+                    "min_item_price",
+                    500
                 ),
                 step=1.0
             )
@@ -542,8 +700,16 @@ elif page == "Prediksi":
         with col2:
 
             max_default = max(
-                get_default(numeric_defaults, "max_item_price", 1500),
-                get_default(numeric_defaults, "min_item_price", 500)
+                get_default(
+                    numeric_defaults,
+                    "max_item_price",
+                    1500
+                ),
+                get_default(
+                    numeric_defaults,
+                    "min_item_price",
+                    500
+                )
             )
 
             max_item_price = st.number_input(
@@ -564,10 +730,14 @@ elif page == "Prediksi":
             onshift = st.number_input(
                 "Mitra Sedang Bertugas",
                 min_value=0,
-                value=max(0, int(round(get_default(
-                    numeric_defaults,
-                    "total_onshift_partners", 10
-                )))),
+                value=max(
+                    0,
+                    int(round(get_default(
+                        numeric_defaults,
+                        "total_onshift_partners",
+                        10
+                    )))
+                ),
                 step=1
             )
 
@@ -576,10 +746,14 @@ elif page == "Prediksi":
             busy = st.number_input(
                 "Mitra Sedang Sibuk",
                 min_value=0,
-                value=max(0, int(round(get_default(
-                    numeric_defaults,
-                    "total_busy_partners", 5
-                )))),
+                value=max(
+                    0,
+                    int(round(get_default(
+                        numeric_defaults,
+                        "total_busy_partners",
+                        5
+                    )))
+                ),
                 step=1
             )
 
@@ -588,10 +762,14 @@ elif page == "Prediksi":
             outstanding = st.number_input(
                 "Pesanan Belum Terselesaikan",
                 min_value=0,
-                value=max(0, int(round(get_default(
-                    numeric_defaults,
-                    "total_outstanding_orders", 10
-                )))),
+                value=max(
+                    0,
+                    int(round(get_default(
+                        numeric_defaults,
+                        "total_outstanding_orders",
+                        10
+                    )))
+                ),
                 step=1
             )
 
@@ -617,7 +795,7 @@ elif page == "Prediksi":
 
         st.caption(
             "Jam, hari dalam minggu, dan status akhir pekan "
-            "akan dihitung otomatis."
+            "akan dihitung otomatis oleh sistem."
         )
 
         submitted = st.form_submit_button(
@@ -626,7 +804,9 @@ elif page == "Prediksi":
             use_container_width=True
         )
 
+    # -----------------------------------------------------
     # PROSES PREDIKSI
+    # -----------------------------------------------------
 
     if submitted:
 
@@ -644,35 +824,59 @@ elif page == "Prediksi":
                 "melebihi jumlah seluruh item."
             )
 
+        elif busy > onshift:
+
+            st.error(
+                "Jumlah mitra yang sedang sibuk tidak boleh "
+                "melebihi jumlah mitra yang sedang bertugas."
+            )
+
         else:
 
             hour = order_time.hour
+
             day_index = order_date.weekday()
 
             input_data = {
+
                 "market_id": market_id,
+
                 "store_primary_category": store_category,
+
                 "order_protocol": order_protocol,
+
                 "total_items": total_items,
+
                 "subtotal": subtotal,
+
                 "num_distinct_items": num_distinct_items,
+
                 "min_item_price": min_item_price,
+
                 "max_item_price": max_item_price,
+
                 "total_onshift_partners": onshift,
+
                 "total_busy_partners": busy,
+
                 "total_outstanding_orders": outstanding,
+
                 "order_hour_sin": np.sin(
                     2 * np.pi * hour / 24
                 ),
+
                 "order_hour_cos": np.cos(
                     2 * np.pi * hour / 24
                 ),
+
                 "order_day_sin": np.sin(
                     2 * np.pi * day_index / 7
                 ),
+
                 "order_day_cos": np.cos(
                     2 * np.pi * day_index / 7
                 ),
+
                 "is_weekend": int(day_index >= 5)
             }
 
@@ -683,18 +887,26 @@ elif page == "Prediksi":
 
             try:
 
-                prediction = str(model.predict(input_df)[0])
+                prediction = str(
+                    model.predict(input_df)[0]
+                ).strip().title()
 
                 result = {
+
                     "Waktu Prediksi": datetime.now().strftime(
                         "%d-%m-%Y %H:%M"
                     ),
+
                     "Hasil Klasifikasi": prediction,
+
                     "Kategori Toko": str(store_category),
+
                     "Jumlah Item": int(total_items),
+
                     "Tanggal Pesanan": order_date.strftime(
                         "%d-%m-%Y"
                     ),
+
                     "Jam Pesanan": order_time.strftime("%H:%M")
                 }
 
@@ -702,135 +914,179 @@ elif page == "Prediksi":
 
                 st.session_state.history.insert(0, result)
 
+                st.session_state.history = (
+                    st.session_state.history[:100]
+                )
+
             except Exception as error:
 
                 st.error(
                     "Prediksi gagal. Periksa kesesuaian "
-                    "fitur input dengan pipeline model."
+                    "input dengan pipeline model."
                 )
 
                 st.exception(error)
 
-   # MENAMPILKAN HASIL
+    # -----------------------------------------------------
+    # HASIL KLASIFIKASI
+    # HANYA MUNCUL PADA HALAMAN PREDIKSI
+    # -----------------------------------------------------
 
-if st.session_state.last_prediction:
+    if st.session_state.last_prediction:
 
-    result = st.session_state.last_prediction
+        result = st.session_state.last_prediction
 
-    prediction = str(
-        result["Hasil Klasifikasi"]
-    ).strip().title()
+        prediction = result["Hasil Klasifikasi"]
 
-    st.divider()
+        st.divider()
 
-    st.markdown("## Hasil Klasifikasi")
-    st.caption(
-        "Berikut merupakan hasil klasifikasi berdasarkan "
-        "informasi pesanan yang telah dimasukkan."
-    )
+        st.markdown("## Hasil Klasifikasi")
 
-    # Menampilkan hasil sesuai kategori
-
-    if prediction == "Cepat":
-
-        st.success(
-            f"🚀 **KATEGORI: {prediction.upper()}**\n\n"
-            f"{CLASS_INFO[prediction]}"
+        st.caption(
+            "Hasil berikut diperoleh dari proses klasifikasi "
+            "menggunakan model Support Vector Classifier."
         )
 
-    elif prediction == "Sedang":
+        if prediction in CLASS_INFO:
 
-        st.info(
-            f"⏱️ **KATEGORI: {prediction.upper()}**\n\n"
-            f"{CLASS_INFO[prediction]}"
+            info = CLASS_INFO[prediction]
+
+            st.markdown(
+                f"""
+                <div class="result-card">
+
+                    <div class="result-label">
+                        HASIL PREDIKSI DELIVERY.AI
+                    </div>
+
+                    <div style="font-size:48px;margin-top:15px;">
+                        {info["icon"]}
+                    </div>
+
+                    <div class="result-name">
+                        {prediction.upper()}
+                    </div>
+
+                    <div class="result-description">
+                        {info["description"]}
+                    </div>
+
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+        else:
+
+            st.info(
+                f"Hasil klasifikasi model: {prediction}"
+            )
+
+        st.markdown("### Ringkasan Informasi Pesanan")
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric(
+            "Jumlah Item",
+            result["Jumlah Item"]
         )
 
-    elif prediction == "Lambat":
+        col2.metric(
+            "Kategori Toko",
+            result["Kategori Toko"]
+        )
+
+        col3.metric(
+            "Kategori Durasi",
+            prediction
+        )
+
+        with st.expander("Lihat Detail Informasi Pesanan"):
+
+            detail_df = pd.DataFrame({
+
+                "Informasi": list(result.keys()),
+
+                "Nilai": list(result.values())
+
+            })
+
+            st.dataframe(
+                detail_df,
+                hide_index=True,
+                use_container_width=True
+            )
 
         st.warning(
-            f"🐢 **KATEGORI: {prediction.upper()}**\n\n"
-            f"{CLASS_INFO[prediction]}"
+            "Hasil merupakan klasifikasi berdasarkan pola "
+            "data pelatihan, bukan estimasi waktu dalam menit "
+            "dan bukan jaminan waktu pengantaran aktual."
         )
 
-    else:
+        if st.button("Bersihkan Hasil Prediksi"):
 
-        st.write("Hasil klasifikasi:", prediction)
+            st.session_state.last_prediction = None
 
-    st.markdown("### Ringkasan Informasi Pesanan")
+            st.rerun()
 
-    col1, col2, col3 = st.columns(3)
 
-    col1.metric(
-        "Jumlah Item",
-        result["Jumlah Item"]
-    )
-
-    col2.metric(
-        "Kategori Toko",
-        result["Kategori Toko"]
-    )
-
-    col3.metric(
-        "Kategori Durasi",
-        prediction
-    )
-
-    with st.expander("Lihat Detail Informasi Pesanan"):
-
-        detail_df = pd.DataFrame({
-            "Informasi": list(result.keys()),
-            "Nilai": list(result.values())
-        })
-
-        st.dataframe(
-            detail_df,
-            hide_index=True,
-            use_container_width=True
-        )
-
-    st.caption(
-        "Catatan: Hasil merupakan klasifikasi berdasarkan "
-        "pola data pelatihan, bukan estimasi waktu dalam menit."
-    )
-
-# =====================================================
-# 8. PANDUAN
-# =====================================================
+# =========================================================
+# 9. HALAMAN PANDUAN
+# =========================================================
 
 elif page == "Panduan":
 
-    st.markdown("""
-    <div class="hero">
-        <small>USER GUIDE</small>
-        <h1>Panduan Penggunaan</h1>
-        <p>Petunjuk menggunakan aplikasi Delivery.AI.</p>
-    </div>
-    """, unsafe_allow_html=True)
+    show_hero(
+        "USER GUIDE",
+        "Panduan Penggunaan",
+        "Pelajari cara menggunakan Delivery.AI "
+        "untuk melakukan klasifikasi durasi pengantaran."
+    )
+
+    st.markdown("## Cara Menggunakan Aplikasi")
 
     guide = [
+
         (
-            "1. Siapkan Data Pesanan",
-            "Siapkan informasi pasar, kategori restoran, "
-            "metode pemesanan, dan detail makanan."
+            "01. Buka Menu Prediksi",
+            "Pilih menu Prediksi pada bagian navigasi sebelah kiri."
         ),
+
         (
-            "2. Isi Informasi Pesanan",
-            "Masukkan jumlah item, subtotal, jumlah jenis menu, "
-            "serta harga menu terendah dan tertinggi."
+            "02. Isi Informasi Pesanan",
+            "Masukkan Market ID, kategori toko, Order Protocol, "
+            "jumlah item, subtotal, dan harga menu."
         ),
+
         (
-            "3. Isi Kondisi Mitra",
-            "Masukkan jumlah mitra yang bertugas, mitra yang sibuk, "
-            "dan pesanan yang belum selesai."
+            "03. Isi Kondisi Mitra Pengantaran",
+            "Masukkan jumlah mitra yang sedang bertugas, "
+            "mitra yang sedang sibuk, serta jumlah pesanan "
+            "yang belum terselesaikan."
         ),
+
         (
-            "4. Pilih Waktu Pesanan",
-            "Masukkan tanggal dan jam saat pesanan dibuat."
+            "04. Masukkan Waktu Pemesanan",
+            "Pilih tanggal dan jam ketika pesanan dibuat. "
+            "Sistem akan menghitung fitur waktu secara otomatis."
         ),
+
         (
-            "5. Jalankan Prediksi",
-            "Klik tombol klasifikasi untuk memperoleh hasil "
-            "kategori Cepat, Sedang, atau Lambat."
+            "05. Jalankan Klasifikasi",
+            "Klik tombol Klasifikasikan Durasi Pengantaran "
+            "untuk memproses data menggunakan model SVC."
+        ),
+
+        (
+            "06. Baca Hasil Klasifikasi",
+            "Sistem akan menampilkan hasil berupa Cepat, "
+            "Sedang, atau Lambat."
+        ),
+
+        (
+            "07. Periksa Riwayat",
+            "Buka menu Riwayat untuk melihat hasil klasifikasi "
+            "yang telah dilakukan selama sesi aplikasi."
         )
     ]
 
@@ -839,22 +1095,43 @@ elif page == "Panduan":
         with st.container(border=True):
 
             st.markdown(f"**{title}**")
+
             st.write(description)
 
-    st.markdown("### Penjelasan Variabel")
+    st.divider()
+
+    st.markdown("## Penjelasan Variabel Input")
 
     glossary = pd.DataFrame([
+
         ["Market ID", "Kode pasar pada dataset."],
+
         ["Store Category", "Kategori utama restoran."],
+
         ["Order Protocol", "Kode metode pemesanan."],
+
         ["Total Items", "Jumlah seluruh item makanan."],
+
         ["Subtotal", "Nilai subtotal sesuai dataset."],
+
         ["Distinct Items", "Jumlah jenis menu berbeda."],
+
         ["Minimum Item Price", "Harga menu terendah."],
+
         ["Maximum Item Price", "Harga menu tertinggi."],
+
         ["Onshift Partners", "Jumlah mitra yang bertugas."],
+
         ["Busy Partners", "Jumlah mitra yang sedang sibuk."],
-        ["Outstanding Orders", "Jumlah pesanan belum selesai."]
+
+        ["Outstanding Orders", "Jumlah pesanan belum selesai."],
+
+        ["Order Hour", "Jam saat pesanan dibuat."],
+
+        ["Order Day", "Hari saat pesanan dibuat."],
+
+        ["Is Weekend", "Penanda apakah pesanan dibuat saat akhir pekan."]
+
     ], columns=["Variabel", "Penjelasan"])
 
     st.dataframe(
@@ -864,26 +1141,27 @@ elif page == "Panduan":
     )
 
     st.info(
-        "Gunakan data operasional atau dataset sebagai acuan "
-        "pengisian. Jangan mengisi nilai berdasarkan perkiraan."
+        "Gunakan data operasional atau data yang sesuai "
+        "dengan dataset sebagai acuan pengisian. "
+        "Hasil klasifikasi tidak menunjukkan estimasi menit."
     )
 
 
-# =====================================================
-# 9. RIWAYAT
-# =====================================================
+# =========================================================
+# 10. HALAMAN RIWAYAT
+# =========================================================
 
 elif page == "Riwayat":
 
-    st.markdown("""
-    <div class="hero">
-        <small>PREDICTION HISTORY</small>
-        <h1>Riwayat Prediksi</h1>
-        <p>Daftar hasil klasifikasi selama sesi aplikasi berlangsung.</p>
-    </div>
-    """, unsafe_allow_html=True)
+    show_hero(
+        "PREDICTION HISTORY",
+        "Riwayat Prediksi",
+        "Lihat kembali hasil klasifikasi yang pernah dilakukan."
+    )
 
     if st.session_state.history:
+
+        st.markdown("## Ringkasan Aktivitas")
 
         st.metric(
             "Jumlah Prediksi",
@@ -894,65 +1172,99 @@ elif page == "Riwayat":
             st.session_state.history
         )
 
+        st.markdown("## Daftar Riwayat")
+
         st.dataframe(
             history_df,
             hide_index=True,
             use_container_width=True
         )
 
-        if st.button("Hapus Riwayat"):
+        st.caption(
+            "Riwayat disimpan sementara selama sesi aplikasi "
+            "dan dapat hilang ketika sesi aplikasi berakhir."
+        )
+
+        st.divider()
+
+        if st.button(
+            "🗑️ Hapus Seluruh Riwayat",
+            type="secondary"
+        ):
 
             st.session_state.history = []
+
             st.session_state.last_prediction = None
 
             st.rerun()
-
-        st.caption(
-            "Riwayat disimpan sementara selama sesi aplikasi."
-        )
 
     else:
 
         st.info(
             "Belum ada riwayat prediksi. "
-            "Silakan lakukan prediksi terlebih dahulu."
+            "Silakan lakukan klasifikasi terlebih dahulu "
+            "melalui menu Prediksi."
         )
 
+        if st.button(
+            "Mulai Prediksi",
+            type="primary"
+        ):
 
-# =====================================================
-# 10. TENTANG MODEL
-# =====================================================
+            st.session_state.navigate_to = "Prediksi"
+
+            st.rerun()
+
+
+# =========================================================
+# 11. HALAMAN TENTANG MODEL
+# =========================================================
 
 elif page == "Tentang Model":
 
-    st.markdown("""
-    <div class="hero">
-        <small>MODEL INFORMATION</small>
-        <h1>Tentang Model</h1>
-        <p>Informasi dataset dan algoritma klasifikasi.</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Jumlah Data Awal", "197.428")
-    c2.metric("Kolom Dataset", "14")
-    c3.metric("Fitur Model", "16")
-
-    st.markdown("### Tujuan Penelitian")
-
-    st.write(
-        "Membangun model Machine Learning untuk "
-        "mengklasifikasikan durasi pengantaran makanan "
-        "ke dalam kategori Cepat, Sedang, dan Lambat."
+    show_hero(
+        "MODEL INFORMATION",
+        "Tentang Model",
+        "Informasi mengenai dataset, algoritma, "
+        "preprocessing, dan evaluasi model klasifikasi."
     )
 
-    st.markdown("### Pembentukan Target")
+    st.markdown("## Informasi Dataset")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Jumlah Data Awal",
+        "197.428"
+    )
+
+    col2.metric(
+        "Kolom Dataset",
+        "14"
+    )
+
+    col3.metric(
+        "Fitur Model",
+        "16"
+    )
+
+    st.divider()
+
+    st.markdown("## Tujuan Penelitian")
 
     st.write(
-        "Durasi dihitung berdasarkan selisih actual_delivery_time "
-        "dan created_at dalam satuan menit. Kategori dibentuk "
-        "berdasarkan kuantil data training."
+        "Penelitian ini bertujuan membangun model Machine "
+        "Learning untuk mengklasifikasikan durasi pengantaran "
+        "makanan ke dalam tiga kategori, yaitu Cepat, Sedang, "
+        "dan Lambat."
+    )
+
+    st.markdown("## Pembentukan Target")
+
+    st.write(
+        "Durasi pengantaran dihitung berdasarkan selisih "
+        "actual_delivery_time dan created_at dalam satuan menit. "
+        "Kategori dibentuk berdasarkan kuantil data training."
     )
 
     st.info(
@@ -960,51 +1272,108 @@ elif page == "Tentang Model":
         "bukan standar waktu layanan atau SLA resmi."
     )
 
-    st.markdown("### Algoritma Terbaik")
+    st.divider()
 
-    a, b, c = st.columns(3)
+    st.markdown("## Algoritma Terbaik")
 
-    a.metric("Algoritma", "SVC")
-    b.metric("Kernel", "RBF")
-    c.metric("Parameter C", "1")
+    col1, col2, col3 = st.columns(3)
 
-    st.markdown("### Evaluasi Model")
+    col1.metric(
+        "Algoritma",
+        "SVC"
+    )
 
-    a, b = st.columns(2)
+    col2.metric(
+        "Kernel",
+        "RBF"
+    )
 
-    a.metric("CV Macro F1", "49,31%")
-    b.metric("Test Accuracy", "48,65%")
+    col3.metric(
+        "Parameter C",
+        "1"
+    )
+
+    st.write(
+        "Support Vector Classifier merupakan algoritma "
+        "klasifikasi yang digunakan untuk membedakan "
+        "data ke dalam beberapa kategori."
+    )
+
+    st.divider()
+
+    st.markdown("## Evaluasi Model")
+
+    col1, col2 = st.columns(2)
+
+    col1.metric(
+        "CV Macro F1",
+        "49,31%"
+    )
+
+    col2.metric(
+        "Test Accuracy",
+        "48,65%"
+    )
 
     st.caption(
         "Angka evaluasi merupakan hasil eksperimen di Google Colab, "
         "bukan tingkat keyakinan pada setiap prediksi."
     )
 
-    st.markdown("### Tahapan Preprocessing")
+    st.divider()
 
-    st.markdown("""
-    - Imputasi data numerik menggunakan median.
-    - Standardisasi fitur numerik.
-    - Imputasi data kategorikal menggunakan modus.
-    - One-Hot Encoding.
-    - Feature engineering waktu pemesanan.
-    - Klasifikasi menggunakan Support Vector Classifier.
-    """)
+    st.markdown("## Tahapan Preprocessing")
+
+    preprocessing_steps = [
+
+        "Imputasi data numerik menggunakan median.",
+
+        "Standardisasi fitur numerik.",
+
+        "Imputasi data kategorikal menggunakan modus.",
+
+        "One-Hot Encoding untuk fitur kategorikal.",
+
+        "Feature engineering pada variabel waktu pemesanan.",
+
+        "Klasifikasi menggunakan Support Vector Classifier."
+    ]
+
+    for index, step in enumerate(preprocessing_steps, 1):
+
+        st.markdown(f"**{index}.** {step}")
+
+    st.divider()
+
+    st.markdown("## Interpretasi Hasil")
+
+    st.write(
+        "Model menghasilkan klasifikasi berdasarkan pola "
+        "yang dipelajari dari data pelatihan. Hasil tersebut "
+        "digunakan sebagai informasi pendukung untuk "
+        "mengidentifikasi kelompok durasi pengantaran."
+    )
 
     st.warning(
-        "Performa model pada data uji masih terbatas. "
-        "Hasil prediksi digunakan sebagai informasi pendukung."
+        "Nilai Test Accuracy sebesar 48,65% menunjukkan "
+        "bahwa performa model pada data pengujian masih "
+        "terbatas. Oleh karena itu, hasil klasifikasi "
+        "perlu diinterpretasikan secara hati-hati."
     )
 
 
-# =====================================================
-# 11. FOOTER
-# =====================================================
+# =========================================================
+# 12. FOOTER
+# =========================================================
 
 st.markdown("""
 <div class="footer">
+
     DELIVERY.AI | FOOD DELIVERY CLASSIFICATION
-    <br>
+
+    <br><br>
+
     Proyek UAS Big Data dan Machine Learning
+
 </div>
 """, unsafe_allow_html=True)
