@@ -1,5 +1,4 @@
-    )
-    st.stop()
+st.stop()
 
 try:
     model, numeric_defaults, categorical_modes, category_options = (
