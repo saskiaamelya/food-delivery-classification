@@ -288,6 +288,9 @@ if "history" not in st.session_state:
 if "last_prediction" not in st.session_state:
     st.session_state.last_prediction = None
 
+def go_to_prediction():
+    st.session_state.page = "Prediksi"
+
 
 # =====================================================
 # 5. SIDEBAR NAVIGASI
@@ -407,14 +410,12 @@ if page == "Dashboard":
         "data pelatihan, bukan jaminan waktu pengantaran."
     )
 
-    if st.button(
-        "Mulai Prediksi →",
-        type="primary",
-        use_container_width=True
-    ):
-
-        st.session_state.page = "Prediksi"
-        st.rerun()
+    st.button(
+    "Mulai Prediksi →",
+    type="primary",
+    use_container_width=True,
+    on_click=go_to_prediction
+)
 
 
 # =====================================================
@@ -710,71 +711,87 @@ elif page == "Prediksi":
 
                 st.exception(error)
 
-    # MENAMPILKAN HASIL
+   # MENAMPILKAN HASIL
 
-    if st.session_state.last_prediction:
+if st.session_state.last_prediction:
 
-        result = st.session_state.last_prediction
+    result = st.session_state.last_prediction
 
-        prediction = result["Hasil Klasifikasi"]
+    prediction = str(
+        result["Hasil Klasifikasi"]
+    ).strip().title()
 
-        colors = {
-            "Cepat": "#15803D",
-            "Sedang": "#B7791F",
-            "Lambat": "#B91C1C"
-        }
+    st.divider()
 
-        icons = {
-            "Cepat": "🚀",
-            "Sedang": "⏱️",
-            "Lambat": "🐢"
-        }
+    st.markdown("## Hasil Klasifikasi")
+    st.caption(
+        "Berikut merupakan hasil klasifikasi berdasarkan "
+        "informasi pesanan yang telah dimasukkan."
+    )
 
-        color = colors.get(prediction, "#245D9B")
+    # Menampilkan hasil sesuai kategori
 
-        st.divider()
+    if prediction == "Cepat":
 
-        st.markdown("## Hasil Klasifikasi")
-
-        st.markdown(f"""
-        <div class="result-box">
-            <div style="font-size:12px;font-weight:800;
-                        letter-spacing:1.5px;color:#64748B;">
-                HASIL PREDIKSI DELIVERY.AI
-            </div>
-
-            <div style="font-size:48px;margin-top:12px;">
-                {icons.get(prediction, "📦")}
-            </div>
-
-            <div style="font-size:35px;font-weight:800;
-                        color:{color};margin:8px 0;">
-                {prediction.upper()}
-            </div>
-
-            <div style="color:#475569;line-height:1.7;">
-                {CLASS_INFO.get(prediction, "Kategori hasil prediksi model.")}
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        st.warning(
-            "Hasil merupakan klasifikasi berdasarkan pola data "
-            "pelatihan. Model tidak menghitung estimasi menit dan "
-            "tidak menjamin waktu pengantaran aktual."
+        st.success(
+            f"🚀 **KATEGORI: {prediction.upper()}**\n\n"
+            f"{CLASS_INFO[prediction]}"
         )
 
-        with st.expander("Lihat Ringkasan Data"):
+    elif prediction == "Sedang":
 
-            st.dataframe(
-                pd.DataFrame({
-                    "Informasi": list(result.keys()),
-                    "Nilai": list(result.values())
-                }),
-                hide_index=True,
-                use_container_width=True
-            )
+        st.info(
+            f"⏱️ **KATEGORI: {prediction.upper()}**\n\n"
+            f"{CLASS_INFO[prediction]}"
+        )
 
+    elif prediction == "Lambat":
+
+        st.warning(
+            f"🐢 **KATEGORI: {prediction.upper()}**\n\n"
+            f"{CLASS_INFO[prediction]}"
+        )
+
+    else:
+
+        st.write("Hasil klasifikasi:", prediction)
+
+    st.markdown("### Ringkasan Informasi Pesanan")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Jumlah Item",
+        result["Jumlah Item"]
+    )
+
+    col2.metric(
+        "Kategori Toko",
+        result["Kategori Toko"]
+    )
+
+    col3.metric(
+        "Kategori Durasi",
+        prediction
+    )
+
+    with st.expander("Lihat Detail Informasi Pesanan"):
+
+        detail_df = pd.DataFrame({
+            "Informasi": list(result.keys()),
+            "Nilai": list(result.values())
+        })
+
+        st.dataframe(
+            detail_df,
+            hide_index=True,
+            use_container_width=True
+        )
+
+    st.caption(
+        "Catatan: Hasil merupakan klasifikasi berdasarkan "
+        "pola data pelatihan, bukan estimasi waktu dalam menit."
+    )
 
 # =====================================================
 # 8. PANDUAN
