@@ -10,11 +10,41 @@ from datetime import date, time, datetime
 # 1. KONFIGURASI
 # =========================================================
 st.set_page_config(
-    page_title="Delivery.AI | Food Delivery Classification",
+    page_title="Delivery.AI | Klasifikasi Durasi Pengantaran",
     page_icon="🚚",
     layout="wide",
     initial_sidebar_state="expanded"
 )
+st.markdown("""
+<style>
+
+/* Memperlebar area utama aplikasi */
+[data-testid="stMainBlockContainer"],
+.block-container {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding-left: 3rem !important;
+    padding-right: 3rem !important;
+    padding-top: 1.5rem !important;
+    padding-bottom: 2rem !important;
+}
+
+/* Memastikan area utama menggunakan lebar layar */
+[data-testid="stAppViewContainer"] .main {
+    width: 100% !important;
+}
+
+/* Tampilan lebih nyaman di layar kecil */
+@media (max-width: 768px) {
+    [data-testid="stMainBlockContainer"],
+    .block-container {
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }
+}
+
+</style>
+""", unsafe_allow_html=True)
 
 MODEL_PATH = Path(__file__).parent / "best_food_delivery_pipeline.joblib"
 
